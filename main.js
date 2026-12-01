@@ -16,6 +16,11 @@ const ANIMS = {
 };
 const LOOPING = new Set(['idle', 'thinking', 'talking']); // baki gulo ekbar cholbe, tarpor idle e fire jabe
 const EXPRESSIONS = { happy: 'happy', bashful: 'relaxed' }; // animation -> face expression
+const SPEECH_PITCH = 1.15;
+const SPEECH_RATE = 1.0;
+const VOICE_STORAGE_KEY = 'ai-agent-speech-voice';
+const FEMALE_HINTS = /nabanita|tanishaa|aria|jenny|zira|sonia|samantha|hazel|susan|female/i;
+const MALE_HINTS = /pradeep|bashkar|david|mark|guy|ryan|male/i;
 
 // ---- Scene ----
 const canvas = document.getElementById('c');
@@ -158,23 +163,71 @@ function updateMouth(delta) {
   vrm.expressionManager.setValue(vowel, open);
 }
 
-function speak(text, lang = 'en-US') {
+const voiceSelect = document.getElementById('voice');
+const speechMessage = document.getElementById('speech-message');
+let availableVoices = [];
+let speechRun = 0;
+
+function refreshVoices() {
+  availableVoices = speechSynthesis.getVoices();
+  const saved = localStorage.getItem(VOICE_STORAGE_KEY);
+  voiceSelect.replaceChildren(new Option('Auto (female)', ''));
+  availableVoices.forEach((voice) => voiceSelect.add(new Option(`${voice.name} (${voice.lang})`, voice.voiceURI)));
+  if (saved && availableVoices.some((v) => v.voiceURI === saved)) voiceSelect.value = saved;
+  else {
+    const preferred = availableVoices.find((v) => FEMALE_HINTS.test(v.name) && !MALE_HINTS.test(v.name));
+    if (preferred) voiceSelect.value = preferred.voiceURI;
+  }
+}
+speechSynthesis.onvoiceschanged = refreshVoices;
+refreshVoices();
+voiceSelect.addEventListener('change', () => {
+  if (voiceSelect.value) localStorage.setItem(VOICE_STORAGE_KEY, voiceSelect.value);
+  else localStorage.removeItem(VOICE_STORAGE_KEY);
+});
+
+function speak(text, options = {}) {
+  const run = ++speechRun;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = lang;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.startsWith(lang.slice(0, 2)));
-  if (voice) u.voice = voice;
-  u.onstart = () => { speaking = true; play('talking'); };
-  u.onend = u.onerror = () => { speaking = false; closeMouth(); play('idle'); };
-  speechSynthesis.speak(u);
+  speaking = false;
+  closeMouth();
+  speechMessage.textContent = '';
+  const isBangla = /[\u0980-\u09FF]/.test(text);
+  const lang = options.lang || (isBangla ? 'bn-BD' : 'en-US');
+  const matching = availableVoices.filter((v) => v.lang.toLowerCase().startsWith(isBangla ? 'bn' : 'en'));
+  if (isBangla && !matching.length) speechMessage.textContent = 'Bengali voice is not available in this browser. Microsoft Edge usually has one.';
+  const manual = availableVoices.find((v) => v.voiceURI === voiceSelect.value);
+  const voice = (manual && matching.includes(manual) ? manual : null)
+    || matching.find((v) => FEMALE_HINTS.test(v.name) && !MALE_HINTS.test(v.name))
+    || matching.find((v) => !MALE_HINTS.test(v.name))
+    || null;
+  const sentences = text.match(/[^.!?。！？]+[.!?。！？]*/g)?.map((s) => s.trim()).filter(Boolean) || [text];
+  let index = 0;
+  const finish = () => {
+    if (run !== speechRun) return;
+    speaking = false; closeMouth(); play('idle');
+  };
+  const next = () => {
+    if (run !== speechRun) return;
+    if (index >= sentences.length) return finish();
+    const utterance = new SpeechSynthesisUtterance(sentences[index++]);
+    utterance.lang = voice?.lang || lang;
+    utterance.pitch = options.pitch ?? SPEECH_PITCH;
+    utterance.rate = options.rate ?? SPEECH_RATE;
+    if (voice) utterance.voice = voice;
+    utterance.onstart = () => { if (run === speechRun) { speaking = true; play('talking'); } };
+    utterance.onend = next;
+    utterance.onerror = (event) => { if (event.error !== 'canceled' && event.error !== 'interrupted') finish(); else finish(); };
+    speechSynthesis.speak(utterance);
+  };
+  if (sentences.length) next(); else finish();
 }
 window.speak = speak;
 
 document.getElementById('speak').addEventListener('click', () => {
   const t = document.getElementById('text').value.trim();
   if (!t) return;
-  const isBangla = /[\u0980-\u09FF]/.test(t);   // Bangla akshor thakle bn-BD
-  speak(t, isBangla ? 'bn-BD' : 'en-US');
+  speak(t);
 });
 
 init();

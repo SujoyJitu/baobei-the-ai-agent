@@ -19,6 +19,8 @@
       }
       button:hover { background: #2563eb; }
       label { color: #cbd5e1; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+      #voice { max-width: 190px; padding: 8px; border-radius: 10px; }
+      #speech-message { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); color: #fde68a; font-size: 12px; text-align: center; }
       #status { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); color: #fca5a5; font-size: 14px; }
     </style>
   </head>
@@ -34,8 +36,10 @@
       <button data-anim="talking">Talking</button>
       <input id="text" placeholder="Kichu likho..." style="padding:8px;border-radius:10px;border:0;min-width:200px" />
       <button id="speak">Bolo</button>
+      <select id="voice" aria-label="Speech voice"></select>
       <label>Mukh <input id="mouth" type="range" min="0" max="1" step="0.01" value="0" /></label>
     </div>
+    <div id="speech-message" role="status" aria-live="polite"></div>
     <script type="module" src="/main.js"></script>
   </body>
 </html>
