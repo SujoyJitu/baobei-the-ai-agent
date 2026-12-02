@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
 import { loadMixamoAnimation } from './loadMixamoAnimation.js';
+import './style.css';
 
 // ---- Settings: file names must match the files inside /public ----
 const MODEL_URL = '/character.vrm';
@@ -24,6 +25,26 @@ const MALE_HINTS = /pradeep|bashkar|david|mark|guy|ryan|male/i;
 
 // ---- Scene ----
 const canvas = document.getElementById('c');
+const shell = document.querySelector('.app-shell');
+const statusChip = document.getElementById('status-chip');
+const statusLabel = document.getElementById('status-label');
+const thinkingIndicator = document.getElementById('thinking-indicator');
+const settingsToggle = document.getElementById('settings-toggle');
+const settingsPanel = document.getElementById('settings-panel');
+
+function setAgentState(state) {
+  const labels = { idle: 'Idle', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking' };
+  statusChip.dataset.state = state;
+  statusLabel.textContent = labels[state] || labels.idle;
+  thinkingIndicator.hidden = state !== 'thinking';
+}
+
+settingsToggle.addEventListener('click', () => {
+  const open = settingsPanel.hidden;
+  settingsPanel.hidden = !open;
+  settingsToggle.setAttribute('aria-expanded', String(open));
+  settingsToggle.setAttribute('aria-label', open ? 'Close settings' : 'Open settings');
+});
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -118,9 +139,10 @@ async function init() {
 
     play('idle');
     status.textContent = '';
+    shell.classList.add('ready');
   } catch (err) {
     console.error(err);
-    status.textContent = 'Error: ' + err.message + ' (F12 diye Console dekho)';
+    status.textContent = 'Could not load Maya. Refresh to try again.';
   }
 }
 
@@ -205,7 +227,7 @@ function speak(text, options = {}) {
   let index = 0;
   const finish = () => {
     if (run !== speechRun) return;
-    speaking = false; closeMouth(); play('idle');
+    speaking = false; closeMouth(); setAgentState('idle'); play('idle'); options.onEnd?.();
   };
   const next = () => {
     if (run !== speechRun) return;
@@ -215,7 +237,7 @@ function speak(text, options = {}) {
     utterance.pitch = options.pitch ?? SPEECH_PITCH;
     utterance.rate = options.rate ?? SPEECH_RATE;
     if (voice) utterance.voice = voice;
-    utterance.onstart = () => { if (run === speechRun) { speaking = true; play('talking'); } };
+    utterance.onstart = () => { if (run === speechRun) { speaking = true; setAgentState('speaking'); play('talking'); } };
     utterance.onend = next;
     utterance.onerror = (event) => { if (event.error !== 'canceled' && event.error !== 'interrupted') finish(); else finish(); };
     speechSynthesis.speak(utterance);
@@ -224,11 +246,95 @@ function speak(text, options = {}) {
 }
 window.speak = speak;
 
-document.getElementById('speak').addEventListener('click', () => {
-  const t = document.getElementById('text').value.trim();
-  if (!t) return;
-  speak(t);
-});
+const textInput = document.getElementById('text');
+const sendButton = document.getElementById('speak');
+const chatLog = document.getElementById('chat-log');
+const micButton = document.getElementById('mic');
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let listening = false;
+let waiting = false;
+const history = [];
 
+async function askAI(userText) {
+  const clean = userText.trim();
+  if (!clean || waiting) return;
+  waiting = true; textInput.disabled = true; sendButton.disabled = true;
+  setAgentState('thinking'); speechMessage.textContent = '';
+  history.push({ role: 'user', content: clean });
+  const messages = history.slice(-10);
+  play('thinking');
+  addMessage('user', clean);
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20_000);
+    let response;
+    try { response = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages }), signal: controller.signal }); }
+    finally { clearTimeout(timeout); }
+    const data = await response.json();
+    if (response.status === 429) { showError('Maya is taking a short break. Please try again in a minute.'); return; }
+    if (response.status === 403) { showError('Maya could not access the AI service. Check the server API key and permissions.'); return; }
+    if (response.status >= 500) { showError('Maya’s service is temporarily unavailable. Please try again shortly.'); return; }
+    if (!response.ok) { showError('Maya could not process that message. Please try again.'); return; }
+    const reply = data.reply || 'Sorry, something went wrong.';
+    history.push({ role: 'assistant', content: reply });
+    while (history.length > 10) history.shift();
+    addMessage('maya', reply);
+    if (data.emotion === 'happy') play('happy');
+    else if (data.emotion === 'bashful') play('bashful');
+    const emotion = data.emotion;
+    speak(reply, { onEnd: () => {
+      if (emotion !== 'neutral') play(emotion);
+      else play('idle');
+      if (emotion !== 'happy' && emotion !== 'bashful') {
+        vrm?.expressionManager?.setValue('happy', 0); vrm?.expressionManager?.setValue('relaxed', 0);
+      }
+      waiting = false; textInput.disabled = false; sendButton.disabled = false;
+    } });
+  } catch {
+    showError('Could not connect to Maya. Check your connection and try again.');
+  }
+}
+function addMessage(who, text) {
+  const bubble = document.createElement('div');
+  bubble.className = `chat-bubble ${who}`;
+  if (who === 'maya') { const name = document.createElement('span'); name.className = 'bubble-name'; name.textContent = 'Maya'; bubble.append(name); }
+  bubble.append(document.createTextNode(text));
+  chatLog.append(bubble);
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+function showError(message) {
+  speechMessage.textContent = message;
+  setAgentState('idle'); play('idle'); waiting = false;
+  textInput.disabled = false; sendButton.disabled = false;
+}
+sendButton.addEventListener('click', () => { const t = textInput.value; textInput.value = ''; askAI(t); });
+textInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendButton.click(); } });
+
+if (!Recognition) {
+  micButton.hidden = true;
+  const note = document.createElement('small'); note.textContent = 'Use Chrome or Edge for voice input'; note.style.color = '#cbd5e1';
+  document.getElementById('ui').append(note);
+} else {
+  recognition = new Recognition(); recognition.continuous = false; recognition.interimResults = true;
+  recognition.onresult = event => {
+    let interim = ''; let final = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      if (event.results[i].isFinal) final += event.results[i][0].transcript; else interim += event.results[i][0].transcript;
+    }
+    if (interim) textInput.value = interim;
+    if (final.trim()) { textInput.value = final.trim(); listening = false; micButton.classList.remove('listening'); sendButton.click(); }
+  };
+  recognition.onerror = event => { listening = false; micButton.classList.remove('listening'); chatLog.textContent = event.error === 'not-allowed' ? 'Microphone permission was denied.' : event.error === 'no-speech' ? 'No speech heard. Try again.' : 'Voice input failed. Try again.'; };
+  recognition.onend = () => { listening = false; micButton.classList.remove('listening'); };
+  micButton.addEventListener('click', () => {
+    if (speaking || speechSynthesis.speaking) { speechSynthesis.cancel(); speaking = false; closeMouth(); speechRun++; waiting = false; textInput.disabled = false; sendButton.disabled = false; play('idle'); }
+    if (listening) { recognition.stop(); setAgentState('idle'); return; }
+    // Microphone access requires HTTPS or localhost.
+    recognition.lang = document.getElementById('mic-language').value;
+    try { recognition.start(); listening = true; micButton.classList.add('listening'); setAgentState('listening'); }
+    catch { chatLog.textContent = 'Voice input could not start. Try again.'; }
+  });
+}
 init();
 animate();

@@ -1,11 +1,20 @@
 {
+  "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "node server.js",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@google/genai": "^1.52.0",
     "@pixiv/three-vrm": "^3.6.1",
+    "dotenv": "^16.6.1",
+    "express": "^5.3.0",
+    "undici": "^7.16.0",
     "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
   }
 }
