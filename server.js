@@ -11,7 +11,7 @@ const app = express();
 app.use(express.json({ limit: '16kb' }));
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
 const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-const systemInstruction = `You are Maya, a friendly female 3D virtual assistant on a website. Reply in the same language the user writes in (Bangla or English). Keep answers short (1-3 sentences) because they will be spoken aloud. No markdown, no emojis, no lists. Respond ONLY with JSON: {"reply": "...", "emotion": "neutral|happy|bashful|waving"}. Use waving for greetings, happy for good news or thanks, bashful for compliments.`;
+const systemInstruction = `You are Maya, a friendly female 3D virtual assistant on a website. Reply in the same language the user writes in (Bangla or English). Keep answers short (1-3 sentences) because they will be spoken aloud. No markdown, no emojis, no lists. Respond ONLY with JSON: {"reply": "...", "emotion": "neutral|happy|bashful|waving|nod|shake|thanks|laugh|surprised|clap"}. Choose waving for greetings, thanks for thanks, nod for agreement, shake for refusal or no, laugh for jokes, bashful for compliments, clap for big good news, surprised for unexpected news, and happy for other good news.`;
 const buckets = new Map();
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 app.use('/api', (req, res, next) => {
@@ -36,7 +36,7 @@ app.post('/api/chat', async (req, res) => {
     const raw = result.text || '';
     try {
       const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
-      return res.json({ reply: String(parsed.reply || raw), emotion: ['neutral', 'happy', 'bashful', 'waving'].includes(parsed.emotion) ? parsed.emotion : 'neutral' });
+      return res.json({ reply: String(parsed.reply || raw), emotion: ['neutral', 'happy', 'bashful', 'waving', 'nod', 'shake', 'thanks', 'laugh', 'surprised', 'clap'].includes(parsed.emotion) ? parsed.emotion : 'neutral' });
     } catch { return res.json({ reply: raw, emotion: 'neutral' }); }
   } catch (err) {
     console.error('Gemini error:', err);

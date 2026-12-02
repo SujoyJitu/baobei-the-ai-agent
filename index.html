@@ -8,30 +8,40 @@
 </head>
 <body>
   <main class="app-shell">
+    <section id="maya-stage" aria-label="Maya character stage">
     <canvas id="c" aria-label="Maya, an animated 3D virtual assistant"></canvas>
     <div class="scene-glow glow-one" aria-hidden="true"></div>
     <div class="scene-glow glow-two" aria-hidden="true"></div>
+    <canvas id="fx-canvas" aria-hidden="true"></canvas>
+    <div class="character-rim" aria-hidden="true"></div>
+    <div class="character-platform" aria-hidden="true"></div>
     <div class="scene-vignette" aria-hidden="true"></div>
+    </section>
 
     <header class="topbar">
       <a class="brand" href="#" aria-label="Maya home"><span class="brand-icon" aria-hidden="true">✦</span><span><strong>Maya</strong><small>Your virtual companion</small></span></a>
-      <div class="status-chip" id="status-chip" data-state="idle" role="status" aria-live="polite"><i class="status-dot" aria-hidden="true"></i><span id="status-label">Idle</span><span class="equalizer" id="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+      <div class="header-actions"><button id="sleep-button" type="button" hidden>Sleep</button><div class="status-chip" id="status-chip" data-state="idle" role="status" aria-live="polite"><i class="status-dot" aria-hidden="true"></i><span id="status-label">Idle</span><span class="equalizer" id="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div></div>
     </header>
 
     <div id="status" class="load-status" role="status" aria-live="polite">Preparing Maya…</div>
-    <section class="loading-screen" id="loading-screen" aria-label="Loading character"><div class="loader-orbit"><span>✦</span></div><p>Getting Maya ready</p><div class="progress-track"><i></i></div><small>Loading character and animations</small></section>
+    <section class="loading-screen" id="loading-screen" aria-label="Wake Maya"><div class="loader-orbit" id="wake-icon"><span>✦</span></div><p id="wake-title">Initializing Maya...</p><div class="progress-track"><i id="load-progress"></i></div><small id="load-step">Loading character and animations</small><button id="wake-button" type="button" hidden>Tap to wake Maya</button></section>
 
     <aside class="chat-panel" aria-label="Chat with Maya">
-      <div class="panel-heading"><div><span class="eyebrow">YOUR AI COMPANION</span><h1>A little moment,<br />just for you.</h1></div><button class="icon-button settings-toggle" id="settings-toggle" type="button" aria-label="Open settings" aria-expanded="false" aria-controls="settings-panel" title="Settings">⚙</button></div>
+      <div class="panel-heading"><div class="orb-wrap"><span class="agent-orb" id="agent-orb" aria-hidden="true"></span><span><span class="eyebrow">YOUR AI COMPANION</span><h1>Maya is here<br />for you.</h1></span></div><button class="icon-button settings-toggle" id="settings-toggle" type="button" aria-label="Open settings" aria-expanded="false" aria-controls="settings-panel" title="Settings">⚙</button></div>
+      <div class="suggestions" id="suggestions"><button type="button">Introduce yourself</button><button type="button">What can you do?</button><button type="button">Tell me a joke</button><button type="button">Help with my website idea</button></div>
       <div class="conversation" id="chat-log" aria-live="polite" aria-relevant="additions text"></div>
+      <div class="activity" id="activity" hidden aria-label="Request progress"><span>Listening</span><span>Understanding</span><span>Thinking</span><span>Responding</span></div>
       <div class="thinking-indicator" id="thinking-indicator" aria-label="Maya is thinking" hidden><span class="maya-avatar">M</span><span class="typing-dots"><i></i><i></i><i></i></span></div>
-      <p id="speech-message" class="notice" role="status" aria-live="polite"></p>
-      <div class="composer"><label class="sr-only" for="text">Message Maya</label><input id="text" type="text" maxlength="500" autocomplete="off" placeholder="Write something…" /><button id="mic" class="mic-button" type="button" aria-label="Start voice input" title="Voice input"><span aria-hidden="true">♩</span></button><button id="speak" class="send-button" type="button" aria-label="Send message" title="Send message"><span aria-hidden="true">↑</span></button></div>
-      <div class="language-row"><span>Voice input language</span><select id="mic-language" aria-label="Voice input language"><option value="bn-BD">বাংলা</option><option value="en-US">English</option></select><span class="secure-note" id="mic-note"></span></div>
+      <div id="caption" class="caption" aria-live="polite"></div><p id="speech-message" class="notice" role="status" aria-live="polite"></p>
+      <div class="composer"><label class="sr-only" for="text">Message Maya</label><input id="text" type="text" maxlength="500" autocomplete="off" placeholder="Write something…" /><button id="mic" class="mic-button" type="button" aria-label="Start voice input" title="Voice input"><span aria-hidden="true">♩</span></button><button id="stop-speech" class="stop-button" type="button" aria-label="Stop Maya speaking" title="Stop speaking" hidden>■</button><button id="speak" class="send-button" type="button" aria-label="Send message" title="Send message"><span aria-hidden="true">↑</span></button></div>
+      <div class="language-row"><span>Voice input language</span><select id="mic-language" aria-label="Voice input language"><option value="bn-BD">বাংলা</option><option value="en-US">English</option><option value="zh-CN">中文</option></select><span class="secure-note" id="mic-note"></span></div>
       <section class="settings-panel" id="settings-panel" hidden>
         <div class="settings-title"><span>Settings</span><span class="settings-caption">VOICE & CHARACTER</span></div>
+        <label class="setting-field">Theme<select id="theme-select" aria-label="Theme"><option value="cyber">Cyber</option><option value="aurora">Aurora</option><option value="sakura">Sakura</option></select></label>
+        <label class="setting-field quality-setting">High quality effects<input id="quality-toggle" type="checkbox" /></label>
         <label class="setting-field">Speech voice<select id="voice" aria-label="Speech voice"></select></label>
         <label class="setting-field">Mouth movement<input id="mouth" type="range" min="0" max="1" step="0.01" value="0" /></label>
+        <label class="setting-field">Posture <span id="posture-value">70%</span><input id="posture" type="range" min="0" max="100" step="1" value="70" aria-label="Posture straightening" /></label>
         <div class="setting-field"><span>Animations</span><div class="animation-controls"><button type="button" data-anim="idle">Idle</button><button type="button" data-anim="waving">Wave</button><button type="button" data-anim="thinking">Think</button><button type="button" data-anim="happy">Happy</button><button type="button" data-anim="bashful">Shy</button><button type="button" data-anim="talking">Talk</button></div></div>
       </section>
     </aside>

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 
+
 // Mixamo bone name -> VRM humanoid bone name
 const mixamoVRMRigMap = {
   mixamorigHips: 'hips',
